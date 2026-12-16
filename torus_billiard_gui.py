@@ -2,12 +2,13 @@
 # -*- coding: utf-8 -*-
 # БИЛЬЯРД НА БУБЛИКЕ — анимированная версия (Qt + matplotlib).
 #
-# Три панели:
-#   слева     — построение удара над R: секущая/касательная через мяч P и клюшку G,
-#               третий корень R, отражение R' (точки сидят ровно НА кривой);
-#   в центре  — поле F_p: один шаг анимируется намоткой нити (видны витки через край),
-#               пауза, намотка стирается, остаётся кратчайшая хорда (тумблер);
-#   справа    — 3D-бублик: те же линии, что в центре.
+# Четыре панели:
+#   поле F_p    — один шаг анимируется намоткой нити (видны витки через край),
+#                 пауза, намотка стирается, остаётся кратчайшая хорда (тумблер);
+#   схема над R — построение удара: секущая/касательная через мяч P и клюшку G,
+#                 третий корень R, отражение R' (сдвинута правее и расширена);
+#   бублик №1   — 3D-бублик, общий вид: те же линии, что на поле;
+#   бублик №2   — тот же бублик с высоты птичьего полёта (вид сверху).
 #
 # Запуск:
 #   python torus_billiard_gui.py -p 97 -a 2 -b 2 -G 0 14 -n 60 --mode angle --autoangle --second 6
@@ -66,6 +67,9 @@ PRESETS = [
     dict(name="6 · p=43, y²=x³+x+1 (составной порядок)",
          p=43, a=1, b=1, G=(0, 1), n=33,
          note="порядок 34 = 2·17: цикл распадается — так бывает"),
+    dict(name="7 · p=2027, y²=x³+2x+6 (боевая кривая CTF)",
+         p=2027, a=2, b=6, G=(1, 3), n=2026,
+         note="порядок 2026 = 2·1013; полный цикл — мишень «Новогоднего бильярда 2027»"),
 ]
 CUSTOM = "— свои параметры —"
 PRESET_NAMES = [c["name"] for c in PRESETS] + [CUSTOM]
@@ -95,6 +99,8 @@ def add(P, Q, a, p):
     if x1 == x2 and (y1 + y2) % p == 0:
         return None                                    # P + (-P) = O
     if P == Q:
+        if (2*y1) % p == 0:
+            return None                                # вертикальная касательная: точка порядка 2
         lam = (3*x1*x1 + a) * pow(2*y1, -1, p) % p     # касательная
     else:
         lam = (y2 - y1) * pow(x2 - x1, -1, p) % p      # секущая
@@ -433,7 +439,8 @@ def draw_field(ax, cfg, rowsA, upto, rowsB=None, meetings=(),
 # ------------------------ панель 3: бублик (3D) -------------------------
 
 def draw_torus(ax, cfg, rowsA, upto, rowsB=None, meetings=(),
-               windA=None, windB=None, chords=True):
+               windA=None, windB=None, chords=True,
+               title="намотка на бублик", elev=28, azim=-60):
     p = cfg["p"]
     R, r = 2.0, 0.8
     X, Y, Z = torus_mesh()
@@ -483,8 +490,8 @@ def draw_torus(ax, cfg, rowsA, upto, rowsB=None, meetings=(),
             P = rowsA[k]["P"]
             ax.scatter(*m3(P[0], P[1]), s=110, marker="D", c=C_MEET,
                        edgecolors="black", linewidths=0.6)
-    ax.set_title("намотка на бублик", fontsize=10)
-    ax.set_axis_off(); ax.view_init(elev=28, azim=-60)
+    ax.set_title(title, fontsize=10)
+    ax.set_axis_off(); ax.view_init(elev=elev, azim=azim)
 
 # ------------------- сборка кадра (GUI и превью) ------------------------
 
@@ -493,13 +500,16 @@ def render(fig, cfg, state):
     fig.clear()
     show3d = state["show3d"]
     if show3d:
-        ax1 = fig.add_subplot(1, 3, 1)
-        ax2 = fig.add_subplot(1, 3, 2)
-        ax3 = fig.add_subplot(1, 3, 3, projection="3d")
+        gs = fig.add_gridspec(1, 4, width_ratios=(1.0, 1.45, 1.1, 1.1))
+        ax2 = fig.add_subplot(gs[0, 0])                   # поле F_p
+        ax1 = fig.add_subplot(gs[0, 1])                   # схема над R: сдвинута правее и шире
+        ax3 = fig.add_subplot(gs[0, 2], projection="3d")  # бублик: общий вид
+        ax4 = fig.add_subplot(gs[0, 3], projection="3d")  # бублик: вид сверху
     else:
-        ax1 = fig.add_subplot(1, 2, 1)
-        ax2 = fig.add_subplot(1, 2, 2)
-        ax3 = None
+        gs = fig.add_gridspec(1, 2, width_ratios=(1.0, 1.45))
+        ax2 = fig.add_subplot(gs[0, 0])
+        ax1 = fig.add_subplot(gs[0, 1])
+        ax3 = ax4 = None
     k = state["step"]
     phase = state["phase"]
     rowsA, rowsB, n = state["rowsA"], state["rowsB"], state["n"]
@@ -538,10 +548,15 @@ def render(fig, cfg, state):
     draw_field(ax2, cfg, rowsA, upto, rowsB=rowsB, meetings=state["meetings"],
                windA=windA, windB=windB, chords=chords, n_total=n)
 
-    # ---- панель 3: бублик ----
+    # ---- панели 3 и 4: два бублика (общий вид и вид сверху) ----
     if ax3 is not None:
         draw_torus(ax3, cfg, rowsA, upto, rowsB=rowsB, meetings=state["meetings"],
-                   windA=windA, windB=windB, chords=chords)
+                   windA=windA, windB=windB, chords=chords,
+                   title="бублик: общий вид", elev=28, azim=-60)
+    if ax4 is not None:
+        draw_torus(ax4, cfg, rowsA, upto, rowsB=rowsB, meetings=state["meetings"],
+                   windA=windA, windB=windB, chords=chords,
+                   title="бублик: вид сверху", elev=90, azim=-90)
 
     title = ("y² = x³ + %d·x + %d  (mod %d)   G = %s   порядок = %d"
              % (cfg["a"], cfg["b"], cfg["p"], cfg["G"], cfg["period"]))
@@ -583,11 +598,11 @@ if QT is not None:
         def __init__(self, args):
             super().__init__()
             self.setWindowTitle("Бильярд на бублике — эллиптическая кривая (mod p)")
-            self.resize(1500, 780)
+            self.resize(1740, 800)
             self.timer = QtCore.QTimer(self)
             self.timer.timeout.connect(self.tick)
             self._build_panel(args)
-            self.fig = mfig.Figure(figsize=(11.5, 5.6))
+            self.fig = mfig.Figure(figsize=(14.0, 6.0))
             self.canvas = FigureCanvasQTAgg(self.fig)
             right = QtWidgets.QVBoxLayout()
             right.addWidget(self.canvas)
@@ -829,7 +844,7 @@ if QT is not None:
 def cli_frame(cfg, rowsA, rowsB, n, meetings, k, phase, prog, fname, show3d=True):
     state = dict(step=k, phase=phase, prog=prog, rowsA=rowsA, rowsB=rowsB,
                  meetings=meetings, n=n, chords=True, show3d=show3d, tick=2)
-    fig = mfig.Figure(figsize=(15, 5.2))
+    fig = mfig.Figure(figsize=(17.5, 5.8))
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     FigureCanvasAgg(fig)
     render(fig, cfg, state)
@@ -839,7 +854,7 @@ def cli_frame(cfg, rowsA, rowsB, n, meetings, k, phase, prog, fname, show3d=True
 def main():
     ap = argparse.ArgumentParser(description="Бильярд на бублике: анимированные три панели")
     ap.add_argument("--preset", type=int, default=None, metavar="N",
-                    help="номер пресета кривой (1..6); без флага — пресет 2")
+                    help="номер пресета кривой (1..7); без флага — пресет 2")
     ap.add_argument("--random", action="store_true",
                     help="случайная невырожденная кривая с хорошим генератором")
     ap.add_argument("-p", type=int, default=None)
